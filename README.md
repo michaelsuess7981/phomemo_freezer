@@ -1,6 +1,9 @@
 # Phomemo Freezer Labels (DE / EN)
 
-[![hacs_badge](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://github.com/hacs/integration)
+[![hacs_badge](https://img.shields.io/badge/HACS-Custom-41BDF5.svg?style=for-the-badge)](https://github.com/hacs/integration)
+[![GitHub Release](https://img.shields.io/github/v/release/michaelsuess7981/phomemo_freezer?style=for-the-badge&color=green)](https://github.com/michaelsuess7981/phomemo_freezer/releases)
+[![License](https://img.shields.io/github/license/michaelsuess7981/phomemo_freezer?style=for-the-badge)](LICENSE)
+[![Validate Integration](https://img.shields.io/github/actions/workflow/status/michaelsuess7981/phomemo_freezer/validate.yml?style=for-the-badge&label=Validation)](https://github.com/michaelsuess7981/phomemo_freezer/actions/workflows/validate.yml)
 
 **DE:** Home-Assistant-Integration für den **Phomemo M220** zum Erstellen von **40×30 mm Tiefkühler-Etiketten** mit Warenbezeichnung, Einfrierdatum, Fach und QR-Schnellcode zum Einlagern/Entnehmen – inklusive HTTP-Relay, automatischer Lovelace-Custom-Card, HACS-Validierung und `hassfest`.  
 **EN:** Home Assistant integration for the **Phomemo M220** to generate **40×30 mm freezer labels** with item name, freeze date, compartment, and QR quick code for check-in/check-out – including an HTTP relay, automatic Lovelace custom card, HACS validation, and `hassfest`.
