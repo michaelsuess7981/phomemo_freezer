@@ -1,0 +1,34 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Phomemo M220 Tiefkühler",
+        "data": {
+          "printer_model": "Druckermodell",
+          "relay_url": "M220-Relay URL (HTTP POST)",
+          "bluetooth_mac": "Bluetooth-MAC (optional)",
+          "default_qr_mode": "QR-Schnellcode-Modus (toggle / out / in)",
+          "label_width_mm": "Etikettenbreite (mm)",
+          "label_height_mm": "Etikettenhöhe (mm)",
+          "dpi": "Auflösung (DPI)"
+        }
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Phomemo M220 Optionen",
+        "data": {
+          "printer_model": "Druckermodell",
+          "relay_url": "M220-Relay URL (HTTP POST)",
+          "bluetooth_mac": "Bluetooth-MAC (optional)",
+          "default_qr_mode": "QR-Schnellcode-Modus (toggle / out / in)",
+          "label_width_mm": "Etikettenbreite (mm)",
+          "label_height_mm": "Etikettenhöhe (mm)",
+          "dpi": "Auflösung (DPI)"
+        }
+      }
+    }
+  }
+}

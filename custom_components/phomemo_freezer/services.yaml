@@ -1,0 +1,61 @@
+create_and_print_label:
+  name: Etikett erstellen und drucken
+  description: Legt einen Artikel an, erzeugt ein 40x30-Etikett mit QR-Code und sendet es an das M220-Relay.
+  fields:
+    item_name:
+      name: Warenbezeichnung
+      required: true
+      example: "Bolognese"
+      selector:
+        text:
+    quantity:
+      name: Menge
+      default: 1
+      selector:
+        number:
+          min: 1
+          max: 50
+          mode: box
+    freeze_date:
+      name: Einfrierdatum
+      example: "2026-12-21"
+      selector:
+        text:
+    compartment:
+      name: Fach / Schublade
+      example: "Schublade 1"
+      selector:
+        text:
+
+check_in:
+  name: Einlagern (Schnellcode)
+  description: Bucht einen Artikel anhand seines Codes/QR-Payloads in den Tiefkühlschrank ein.
+  fields:
+    code:
+      name: Code / QR-Inhalt
+      required: true
+      example: "FZ:IN:a1b2c3d4"
+      selector:
+        text:
+
+check_out:
+  name: Entnehmen (Schnellcode)
+  description: Entnimmt einen Artikel anhand seines Codes/QR-Payloads aus dem Tiefkühlschrank.
+  fields:
+    code:
+      name: Code / QR-Inhalt
+      required: true
+      example: "FZ:OUT:a1b2c3d4"
+      selector:
+        text:
+
+scan_code:
+  name: Schnellcode verarbeiten (Einlagern / Entnehmen)
+  description: Wertet FZ:IN:<id>, FZ:OUT:<id> oder <id> automatisch aus und schaltet je nach Modus um.
+  fields:
+    code:
+      name: Code / QR-Inhalt
+      required: true
+      example: "FZ:OUT:a1b2c3d4"
+      selector:
+        text:
