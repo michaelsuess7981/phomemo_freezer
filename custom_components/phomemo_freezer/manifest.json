@@ -1,7 +1,6 @@
 {
   "domain": "phomemo_freezer",
   "name": "Phomemo Freezer Labels",
-  "categories": ["other"],
   "codeowners": ["@michaelsuess7981"],
   "config_flow": true,
   "dependencies": ["frontend", "http"],
