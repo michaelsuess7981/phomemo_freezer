@@ -272,7 +272,7 @@ def build_label(label_data: dict[str, Any], output_dir: Path) -> Path:
         draw.text((text_x, meta_y), label_txt, fill=0, font=font_meta_bold)
         draw.text(
             (text_x + lw, meta_y),
-            _truncate_text(draw, compartment, font=font_meta, max_text_w - lw),
+            _truncate_text(draw, compartment, font_meta, max_text_w - lw),
             fill=0,
             font=font_meta,
         )
