@@ -137,7 +137,7 @@ def _fit_title_layout(
     min_size: int,
     max_width: int,
     max_height: int,
-    max_lines: int = 3,
+    max_lines: int = 2,
 ) -> tuple[ImageFont.ImageFont | ImageFont.FreeTypeFont, bool, list[str], int]:
     """Dynamically choose font size and line wrapping so long titles never clip."""
     text = _normalize_text(text).strip() or "Artikel"
@@ -153,14 +153,12 @@ def _fit_title_layout(
 
         for word in words:
             if _text_width(draw, word, font) > max_width:
-                # Word itself is longer than a line; flush current if needed
                 if current:
                     lines.append(current)
                     current = ""
                 if len(lines) >= max_lines:
                     overflow = True
                     break
-                # Split long word into chunks that fit
                 chunk = ""
                 for ch in word:
                     cand = chunk + ch
@@ -194,7 +192,6 @@ def _fit_title_layout(
         if not overflow and total_h <= max_height:
             return font, supports_uni, lines, line_step
 
-    # Fallback at min_size: clamp to max_lines and truncate last line cleanly
     font, supports_uni = _load_font(bold=True, size=min_size)
     line_step = max(min_size + 3, round(min_size * 1.18))
     allowed_lines = max(1, min(max_lines, max_height // max(1, line_step)))
@@ -233,8 +230,91 @@ def _fit_title_layout(
     return font, supports_uni, lines[:allowed_lines], line_step
 
 
+def _draw_meta_card(
+    draw: ImageDraw.ImageDraw,
+    x1: int,
+    y1: int,
+    x2: int,
+    y2: int,
+    label: str,
+    value: str,
+    radius: int,
+    border_w: int,
+    header_h: int,
+    header_font_size: int,
+    value_start_size: int,
+    value_min_size: int,
+) -> None:
+    """Draw a rounded card box with an inverted black header bar and centered value."""
+    box_w = max(20, x2 - x1)
+    box_h = max(24, y2 - y1)
+    effective_radius = min(radius, box_h // 3, box_w // 4)
+    effective_header_h = min(header_h, max(14, box_h // 2))
+
+    # White body with rounded outer border
+    draw.rounded_rectangle(
+        (x1, y1, x2, y2),
+        radius=effective_radius,
+        fill=255,
+        outline=0,
+        width=border_w,
+    )
+
+    # Inverted black top header bar
+    draw.rounded_rectangle(
+        (x1, y1, x2, y1 + effective_header_h),
+        radius=effective_radius,
+        fill=0,
+        outline=0,
+    )
+    square_top = min(effective_radius, max(2, effective_header_h // 3))
+    draw.rectangle(
+        (x1, y1 + effective_header_h - square_top, x2, y1 + effective_header_h),
+        fill=0,
+    )
+
+    # Re-stroke outer border so rounded corners stay crisp
+    draw.rounded_rectangle(
+        (x1, y1, x2, y2),
+        radius=effective_radius,
+        outline=0,
+        width=border_w,
+    )
+
+    # Header label (left-aligned, white on black)
+    font_lbl, ok_lbl = _load_font(bold=True, size=header_font_size)
+    lbl_pad_x = max(5, round(box_w * 0.07))
+    lbl_txt = _normalize_text(label)
+    lbl_txt = lbl_txt if ok_lbl else _replace_umlauts_fallback(lbl_txt)
+    lbl_bbox = font_lbl.getbbox(lbl_txt)
+    lbl_h = (lbl_bbox[3] - lbl_bbox[1]) if lbl_bbox else header_font_size
+    lbl_y = y1 + max(1, (effective_header_h - lbl_h) // 2) - (lbl_bbox[1] if lbl_bbox else 0)
+    draw.text((x1 + lbl_pad_x, lbl_y), lbl_txt, fill=255, font=font_lbl)
+
+    # Value in lower white box (centered, dynamically fitted)
+    body_top = y1 + effective_header_h
+    body_h = max(10, y2 - body_top)
+    inner_w = max(12, box_w - max(8, round(box_w * 0.12)))
+
+    font_val, ok_val, fitted_val = _fit_single_line_font(
+        draw=draw,
+        text=value,
+        bold=False,
+        start_size=min(value_start_size, max(9, round(body_h * 0.62))),
+        min_size=min(value_min_size, max(8, round(body_h * 0.42))),
+        max_width=inner_w,
+    )
+    val_txt = fitted_val if ok_val else _replace_umlauts_fallback(fitted_val)
+    val_w = _text_width(draw, val_txt, font_val)
+    val_bbox = font_val.getbbox(val_txt)
+    val_h = (val_bbox[3] - val_bbox[1]) if val_bbox else value_min_size
+    val_x = x1 + (box_w - val_w) / 2.0
+    val_y = body_top + (body_h - val_h) / 2.0 - (val_bbox[1] if val_bbox else 0)
+    draw.text((val_x, val_y), val_txt, fill=0, font=font_val)
+
+
 def build_label(label_data: dict[str, Any], output_dir: Path) -> Path:
-    """Render a crisp, high-contrast 1-bit freezer label PNG with dynamic sizing."""
+    """Render a crisp, high-contrast 1-bit freezer label PNG with card-style meta boxes."""
     output_dir.mkdir(parents=True, exist_ok=True)
 
     width_mm = max(20, int(label_data.get("width_mm", 40)))
@@ -305,12 +385,12 @@ def build_label(label_data: dict[str, Any], output_dir: Path) -> Path:
             font=font_header,
         )
 
-    # Content area coordinates (no action badge, no footer hint -> maximum space)
-    content_top = pad + header_h + sc(10, 5)
+    # Content area coordinates
+    content_top = pad + header_h + sc(9, 5)
     content_bottom = height_px - pad - sc(8, 4)
     avail_h = max(24, content_bottom - content_top)
 
-    qr_box_size = min(avail_h, round(width_px * 0.42))
+    qr_box_size = min(avail_h, round(width_px * 0.40))
     qr_x = width_px - side_pad - qr_box_size
     qr_y = content_top + (avail_h - qr_box_size) // 2
 
@@ -328,12 +408,26 @@ def build_label(label_data: dict[str, Any], output_dir: Path) -> Path:
             width=1,
         )
 
-    # Reserve space for meta rows (Datum & Fach) so long titles never overlap them
-    meta_rows = (1 if freeze_date_raw else 0) + (1 if compartment_raw else 0)
-    meta_font_size = sc(15, 10)
-    meta_line_h = max(meta_font_size + 5, sc(22, 13))
-    meta_block_h = meta_rows * meta_line_h + (sc(12, 6) if meta_rows else 0)
-    max_title_h = max(sc(26, 16), avail_h - meta_block_h)
+    # Meta cards (Datum & Fach) side-by-side or stacked depending on available width
+    meta_entries: list[tuple[str, str]] = []
+    if freeze_date_raw:
+        meta_entries.append(("Datum:", freeze_date_raw))
+    if compartment_raw:
+        meta_entries.append(("Fach:", compartment_raw))
+
+    card_gap = sc(6, 3)
+    card_border = max(2, sc(2, 2))
+    card_radius = sc(7, 3)
+
+    if len(meta_entries) == 2:
+        card_h = sc(56, 34)
+        max_title_h = max(sc(28, 18), avail_h - card_h - sc(8, 4))
+    elif len(meta_entries) == 1:
+        card_h = sc(54, 32)
+        max_title_h = max(sc(34, 20), avail_h - card_h - sc(8, 4))
+    else:
+        card_h = 0
+        max_title_h = avail_h
 
     font_title, ok_title, title_lines, line_step = _fit_title_layout(
         draw=draw,
@@ -342,49 +436,80 @@ def build_label(label_data: dict[str, Any], output_dir: Path) -> Path:
         min_size=sc(12, 9),
         max_width=max_text_w,
         max_height=max_title_h,
-        max_lines=3,
+        max_lines=2 if meta_entries else 3,
     )
 
-    y_cursor = content_top + sc(2, 1)
+    y_cursor = content_top + sc(1, 1)
     for line in title_lines:
         rendered_line = line if ok_title else _replace_umlauts_fallback(line)
         draw.text((text_x, y_cursor), rendered_line, fill=0, font=font_title)
         y_cursor += line_step
 
-    # Meta information (Date & Compartment) with dynamic font scaling so nothing clips
-    rule_y = min(y_cursor + sc(4, 2), content_bottom - meta_block_h + sc(2, 1))
-    if meta_rows:
-        draw.line(
-            (text_x, rule_y, div_x - sc(8, 4), rule_y),
-            fill=0,
-            width=max(1, sc(2, 1)),
-        )
-        meta_y = rule_y + sc(7, 4)
+    if meta_entries:
+        cards_top = max(y_cursor + sc(5, 3), content_bottom - card_h)
+        cards_bottom = content_bottom
+        if cards_bottom - cards_top < sc(36, 24):
+            cards_top = max(content_top + sc(18, 12), cards_bottom - sc(42, 26))
 
-        def draw_meta_row(label: str, value: str, y_pos: int) -> None:
-            font_lbl, ok_lbl = _load_font(bold=True, size=meta_font_size)
-            lbl_txt = label if ok_lbl else _replace_umlauts_fallback(label)
-            lbl_w = _text_width(draw, lbl_txt, font_lbl) + sc(5, 3)
-            draw.text((text_x, y_pos), lbl_txt, fill=0, font=font_lbl)
-
-            avail_val_w = max(20, max_text_w - lbl_w)
-            font_val, ok_val, fitted_val = _fit_single_line_font(
+        if len(meta_entries) == 2:
+            card_w = (max_text_w - card_gap) // 2
+            # If cards are too narrow for both values, stack them vertically instead
+            if card_w < sc(68, 42):
+                half_h = max(22, (cards_bottom - cards_top - sc(4, 2)) // 2)
+                for idx, (lbl, val) in enumerate(meta_entries):
+                    cy1 = cards_top + idx * (half_h + sc(4, 2))
+                    cy2 = cards_bottom if idx == 1 else (cy1 + half_h)
+                    _draw_meta_card(
+                        draw=draw,
+                        x1=text_x,
+                        y1=cy1,
+                        x2=text_x + max_text_w,
+                        y2=cy2,
+                        label=lbl,
+                        value=val,
+                        radius=card_radius,
+                        border_w=card_border,
+                        header_h=max(14, half_h // 2),
+                        header_font_size=sc(11, 8),
+                        value_start_size=sc(15, 10),
+                        value_min_size=sc(9, 8),
+                    )
+            else:
+                for idx, (lbl, val) in enumerate(meta_entries):
+                    cx1 = text_x + idx * (card_w + card_gap)
+                    cx2 = (text_x + max_text_w) if idx == 1 else (cx1 + card_w)
+                    _draw_meta_card(
+                        draw=draw,
+                        x1=cx1,
+                        y1=cards_top,
+                        x2=cx2,
+                        y2=cards_bottom,
+                        label=lbl,
+                        value=val,
+                        radius=card_radius,
+                        border_w=card_border,
+                        header_h=sc(20, 13),
+                        header_font_size=sc(11, 8),
+                        value_start_size=sc(16, 10),
+                        value_min_size=sc(9, 8),
+                    )
+        else:
+            lbl, val = meta_entries[0]
+            _draw_meta_card(
                 draw=draw,
-                text=value,
-                bold=True,
-                start_size=meta_font_size,
-                min_size=sc(9, 8),
-                max_width=int(avail_val_w),
+                x1=text_x,
+                y1=cards_top,
+                x2=text_x + max_text_w,
+                y2=cards_bottom,
+                label=lbl,
+                value=val,
+                radius=card_radius,
+                border_w=card_border,
+                header_h=sc(20, 13),
+                header_font_size=sc(11, 8),
+                value_start_size=sc(17, 11),
+                value_min_size=sc(9, 8),
             )
-            val_txt = fitted_val if ok_val else _replace_umlauts_fallback(fitted_val)
-            draw.text((text_x + lbl_w, y_pos), val_txt, fill=0, font=font_val)
-
-        if freeze_date_raw:
-            draw_meta_row("Datum:", freeze_date_raw, meta_y)
-            meta_y += meta_line_h
-
-        if compartment_raw:
-            draw_meta_row("Fach:", compartment_raw, meta_y)
 
     # QR code with subtle rounded border
     qr = qrcode.QRCode(
