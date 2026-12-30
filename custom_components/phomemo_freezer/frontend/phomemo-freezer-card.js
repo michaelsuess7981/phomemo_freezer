@@ -4,6 +4,8 @@ const TRANSLATIONS = {
     inStock: "Im Bestand",
     lastLabel: "Letztes Etikett",
     none: "—",
+    previewSection: "Label-Vorschau (40×30 mm)",
+    downloadBtn: "PNG herunterladen",
     printSection: "Neues Etikett (40×30 mm)",
     itemName: "Warenbezeichnung",
     itemPlaceholder: "z. B. Bolognese",
@@ -32,6 +34,8 @@ const TRANSLATIONS = {
     inStock: "In Stock",
     lastLabel: "Last Label",
     none: "—",
+    previewSection: "Label Preview (40×30 mm)",
+    downloadBtn: "Download PNG",
     printSection: "New Label (40×30 mm)",
     itemName: "Item name",
     itemPlaceholder: "e.g. Bolognese",
@@ -98,7 +102,7 @@ class PhomemoFreezerCard extends HTMLElement {
     }
   }
 
-  getCardSize() { return 6; }
+  getCardSize() { return 7; }
 
   _lang() {
     const pref = this._config.language || "auto";
@@ -116,6 +120,7 @@ class PhomemoFreezerCard extends HTMLElement {
       count: countObj?.state,
       items: countObj?.attributes?.stored_items || [],
       last: lastObj?.state,
+      preview: lastObj?.attributes?.preview_url || "",
       search: this._search,
     });
   }
@@ -149,6 +154,10 @@ class PhomemoFreezerCard extends HTMLElement {
         .stat-value { font-size: 1.35rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .section { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--divider-color, rgba(127,127,127,0.18)); }
         .section-title { font-size: 0.82rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--secondary-text-color, #666); margin: 0 0 10px 0; }
+        .preview-box { display: none; flex-direction: column; align-items: center; gap: 10px; padding: 12px; border-radius: 14px; background: var(--secondary-background-color, rgba(127,127,127,0.08)); }
+        .preview-box.visible { display: flex; }
+        .preview-box img { max-width: 100%; width: 260px; height: auto; border-radius: 8px; border: 1px solid var(--divider-color, rgba(127,127,127,0.28)); background: #fff; image-rendering: pixelated; }
+        .btn-download { text-decoration: none; border-radius: 10px; padding: 8px 14px; font-size: 0.84rem; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 6px; background: color-mix(in srgb, var(--primary-color, #03a9f4) 15%, transparent); color: var(--primary-color, #03a9f4); }
         .grid-2 { display: grid; grid-template-columns: 1fr 90px; gap: 8px; margin-bottom: 8px; }
         .grid-2-equal { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
         .field label { display: block; font-size: 0.72rem; color: var(--secondary-text-color, #666); margin-bottom: 4px; }
@@ -163,6 +172,8 @@ class PhomemoFreezerCard extends HTMLElement {
         .status-banner.err { background: rgba(244,67,54,0.15); color: #c62828; }
         .inventory-list { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; max-height: 260px; overflow-y: auto; }
         .item-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--secondary-background-color, rgba(127,127,127,0.06)); }
+        .item-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+        .icon-btn { width: 32px; height: 32px; border-radius: 8px; display: inline-grid; place-items: center; background: color-mix(in srgb, var(--primary-color, #03a9f4) 14%, transparent); color: var(--primary-color, #03a9f4); text-decoration: none; }
         .item-name { font-weight: 600; font-size: 0.92rem; }
         .item-sub { font-size: 0.74rem; color: var(--secondary-text-color, #666); margin-top: 2px; }
         .btn-take { padding: 7px 11px; font-size: 0.76rem; border-radius: 8px; background: rgba(244,67,54,0.12); color: #d32f2f; }
@@ -179,6 +190,16 @@ class PhomemoFreezerCard extends HTMLElement {
         <div class="stats">
           <div class="stat-card"><div class="stat-label">${t.inStock}</div><div class="stat-value" id="stat-count">0</div></div>
           <div class="stat-card"><div class="stat-label">${t.lastLabel}</div><div class="stat-value" id="stat-last" style="font-size:1rem;">${t.none}</div></div>
+        </div>
+        <div class="section" id="preview-section" style="display:none;">
+          <p class="section-title">${t.previewSection}</p>
+          <div class="preview-box" id="preview-box">
+            <img id="preview-img" alt="Label Preview" />
+            <a id="preview-download" class="btn-download" download="phomemo-label.png">
+              <ha-icon icon="mdi:download" style="--mdc-icon-size:18px;"></ha-icon>
+              <span>${t.downloadBtn}</span>
+            </a>
+          </div>
         </div>
         <div class="section">
           <p class="section-title">${t.printSection}</p>
@@ -222,6 +243,10 @@ class PhomemoFreezerCard extends HTMLElement {
     const lastState = this._hass.states[this._config.last_label_entity];
     const statCount = this.shadowRoot.getElementById("stat-count");
     const statLast = this.shadowRoot.getElementById("stat-last");
+    const previewSection = this.shadowRoot.getElementById("preview-section");
+    const previewBox = this.shadowRoot.getElementById("preview-box");
+    const previewImg = this.shadowRoot.getElementById("preview-img");
+    const previewDownload = this.shadowRoot.getElementById("preview-download");
     const listEl = this.shadowRoot.getElementById("inventory-list");
     if (!statCount || !statLast || !listEl) return;
 
@@ -229,15 +254,39 @@ class PhomemoFreezerCard extends HTMLElement {
     statCount.textContent = countState ? countState.state : "0";
     statLast.textContent = (lastState && lastState.state && lastState.state !== "unknown") ? lastState.state : this._t("none");
 
+    const lastPreview = lastState?.attributes?.preview_url || (items.length ? items[items.length - 1].preview_url : "");
+    if (previewSection && previewBox && previewImg && previewDownload) {
+      if (lastPreview) {
+        const fileName = lastPreview.split("/").pop() || "phomemo-label.png";
+        previewSection.style.display = "block";
+        previewBox.classList.add("visible");
+        previewImg.src = lastPreview;
+        previewDownload.href = lastPreview;
+        previewDownload.download = fileName;
+      } else {
+        previewSection.style.display = "none";
+        previewBox.classList.remove("visible");
+      }
+    }
+
     const filtered = items.filter((item) => !this._search || (item.name || "").toLowerCase().includes(this._search) || (item.compartment || "").toLowerCase().includes(this._search) || (item.id || "").toLowerCase().includes(this._search));
     if (items.length === 0) { listEl.innerHTML = `<div class="empty">${this._t("emptyInventory")}</div>`; return; }
     if (filtered.length === 0) { listEl.innerHTML = `<div class="empty">${this._t("noMatches")}</div>`; return; }
 
-    listEl.innerHTML = filtered.map((item) => `
+    listEl.innerHTML = filtered.map((item) => {
+      const dlUrl = item.preview_url || "";
+      const dlBtn = dlUrl
+        ? `<a class="icon-btn" href="${this._escape(dlUrl)}" download="${this._escape(item.id)}.png" title="${this._escape(this._t("downloadBtn"))}"><ha-icon icon="mdi:download" style="--mdc-icon-size:18px;"></ha-icon></a>`
+        : "";
+      return `
       <div class="item-row">
         <div><div class="item-name">${this._escape(item.name)}</div><div class="item-sub">${this._escape(item.freeze_date || "")}${item.compartment ? ` • ${this._escape(item.compartment)}` : ""} • ${this._escape(item.id)}</div></div>
-        <button class="btn-take" data-id="${this._escape(item.id)}" data-name="${this._escape(item.name)}">${this._t("takeOut")}</button>
-      </div>`).join("");
+        <div class="item-actions">
+          ${dlBtn}
+          <button class="btn-take" data-id="${this._escape(item.id)}" data-name="${this._escape(item.name)}">${this._t("takeOut")}</button>
+        </div>
+      </div>`;
+    }).join("");
   }
 
   _escape(str) { return String(str ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;"); }
