@@ -84,6 +84,7 @@ class LastLabelSensor(_BaseFreezerSensor):
         self._attr_unique_id = f"{entry.entry_id}_last_label"
         self._last_name: str | None = None
         self._last_ids: list[str] = []
+        self._last_preview_url: str | None = None
 
     @property
     def native_value(self) -> str | None:
@@ -91,13 +92,17 @@ class LastLabelSensor(_BaseFreezerSensor):
 
     @property
     def extra_state_attributes(self) -> dict:
-        return {"item_ids": self._last_ids}
+        return {
+            "item_ids": self._last_ids,
+            "preview_url": self._last_preview_url,
+        }
 
     async def async_added_to_hass(self) -> None:
         @callback
         def _on_printed(event) -> None:
             self._last_name = event.data.get("name")
             self._last_ids = event.data.get("ids", [])
+            self._last_preview_url = event.data.get("preview_url")
             self.async_write_ha_state()
 
         self.async_on_remove(
