@@ -4,9 +4,9 @@ const TRANSLATIONS = {
     inStock: "Im Bestand",
     lastLabel: "Letztes Etikett",
     none: "—",
-    previewSection: "Label-Vorschau (40×30 mm)",
+    previewSection: "Label-Vorschau",
     downloadBtn: "PNG herunterladen",
-    printSection: "Neues Etikett (40×30 mm)",
+    printSection: "Neues Etikett",
     itemName: "Warenbezeichnung",
     itemPlaceholder: "z. B. Bolognese",
     quantity: "Menge",
@@ -34,6 +34,8 @@ const TRANSLATIONS = {
     editorLangAuto: "Automatisch (HA-Sprache)",
     editorLangDe: "Deutsch",
     editorLangEn: "Englisch",
+    editorWidth: "Etikettenbreite (mm)",
+    editorHeight: "Etikettenhöhe (mm)",
     editorCountEntity: "Bestandssensor (count_entity)",
     editorLastEntity: "Letztes-Etikett-Sensor (last_label_entity)",
     editorHint: "Änderungen werden live in der Kartenvorschau übernommen.",
@@ -43,9 +45,9 @@ const TRANSLATIONS = {
     inStock: "In Stock",
     lastLabel: "Last Label",
     none: "—",
-    previewSection: "Label Preview (40×30 mm)",
+    previewSection: "Label Preview",
     downloadBtn: "Download PNG",
-    printSection: "New Label (40×30 mm)",
+    printSection: "New Label",
     itemName: "Item name",
     itemPlaceholder: "e.g. Bolognese",
     quantity: "Quantity",
@@ -73,6 +75,8 @@ const TRANSLATIONS = {
     editorLangAuto: "Automatic (HA language)",
     editorLangDe: "German",
     editorLangEn: "English",
+    editorWidth: "Label width (mm)",
+    editorHeight: "Label height (mm)",
     editorCountEntity: "Inventory sensor (count_entity)",
     editorLastEntity: "Last label sensor (last_label_entity)",
     editorHint: "Changes apply live in the card preview.",
@@ -98,6 +102,8 @@ class PhomemoFreezerCard extends HTMLElement {
     return {
       title: "",
       language: "auto",
+      label_width_mm: 40,
+      label_height_mm: 30,
       count_entity: "sensor.phomemo_m220_tiefkuhler_bestand",
       last_label_entity: "sensor.phomemo_m220_tiefkuhler_letztes_etikett",
     };
@@ -107,6 +113,8 @@ class PhomemoFreezerCard extends HTMLElement {
     this._config = {
       title: config.title || "",
       language: config.language || "auto",
+      label_width_mm: Number(config.label_width_mm) || 40,
+      label_height_mm: Number(config.label_height_mm) || 30,
       count_entity: config.count_entity || "sensor.phomemo_m220_tiefkuhler_bestand",
       last_label_entity: config.last_label_entity || "sensor.phomemo_m220_tiefkuhler_letztes_etikett",
     };
@@ -139,6 +147,8 @@ class PhomemoFreezerCard extends HTMLElement {
     const lastObj = this._hass?.states?.[this._config.last_label_entity];
     return JSON.stringify({
       lang: this._lang(),
+      w: this._config.label_width_mm,
+      h: this._config.label_height_mm,
       count: countObj?.state,
       items: countObj?.attributes?.stored_items || [],
       last: lastObj?.state,
@@ -161,6 +171,7 @@ class PhomemoFreezerCard extends HTMLElement {
   _buildShell() {
     const t = TRANSLATIONS[this._lang()];
     const title = this._config.title || t.defaultTitle;
+    const sizeLabel = `${this._config.label_width_mm}×${this._config.label_height_mm} mm`;
     this.shadowRoot.innerHTML = `
       <style>
         :host { display: block; font-family: var(--primary-font-family, Roboto, sans-serif); }
@@ -178,7 +189,7 @@ class PhomemoFreezerCard extends HTMLElement {
         .section-title { font-size: 0.82rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--secondary-text-color, #666); margin: 0 0 10px 0; }
         .preview-box { display: none; flex-direction: column; align-items: center; gap: 10px; padding: 12px; border-radius: 14px; background: var(--secondary-background-color, rgba(127,127,127,0.08)); }
         .preview-box.visible { display: flex; }
-        .preview-box img { max-width: 100%; width: 260px; height: auto; border-radius: 8px; border: 1px solid var(--divider-color, rgba(127,127,127,0.28)); background: #fff; image-rendering: pixelated; }
+        .preview-box img { max-width: 100%; width: 280px; height: auto; border-radius: 8px; border: 1px solid var(--divider-color, rgba(127,127,127,0.28)); background: #fff; image-rendering: pixelated; }
         .btn-download { text-decoration: none; border-radius: 10px; padding: 8px 14px; font-size: 0.84rem; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 6px; background: color-mix(in srgb, var(--primary-color, #03a9f4) 15%, transparent); color: var(--primary-color, #03a9f4); }
         .grid-2 { display: grid; grid-template-columns: 1fr 90px; gap: 8px; margin-bottom: 8px; }
         .grid-2-equal { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
@@ -207,14 +218,14 @@ class PhomemoFreezerCard extends HTMLElement {
             <div class="icon-badge"><ha-icon icon="mdi:fridge-outline"></ha-icon></div>
             <h2>${this._escape(title)}</h2>
           </div>
-          <span class="format-pill">40×30 mm</span>
+          <span class="format-pill">${sizeLabel}</span>
         </div>
         <div class="stats">
           <div class="stat-card"><div class="stat-label">${t.inStock}</div><div class="stat-value" id="stat-count">0</div></div>
           <div class="stat-card"><div class="stat-label">${t.lastLabel}</div><div class="stat-value" id="stat-last" style="font-size:1rem;">${t.none}</div></div>
         </div>
         <div class="section" id="preview-section" style="display:none;">
-          <p class="section-title">${t.previewSection}</p>
+          <p class="section-title">${t.previewSection} (${sizeLabel})</p>
           <div class="preview-box" id="preview-box">
             <img id="preview-img" alt="Label Preview" />
             <a id="preview-download" class="btn-download" download="phomemo-label.png">
@@ -224,7 +235,7 @@ class PhomemoFreezerCard extends HTMLElement {
           </div>
         </div>
         <div class="section">
-          <p class="section-title">${t.printSection}</p>
+          <p class="section-title">${t.printSection} (${sizeLabel})</p>
           <div class="grid-2">
             <div class="field"><label>${t.itemName}</label><input id="inp-name" type="text" placeholder="${t.itemPlaceholder}" /></div>
             <div class="field"><label>${t.quantity}</label><input id="inp-qty" type="number" min="1" max="50" value="1" /></div>
@@ -326,6 +337,8 @@ class PhomemoFreezerCard extends HTMLElement {
         quantity: Math.max(1, parseInt(qtyEl.value || "1", 10)),
         compartment: compEl.value.trim(),
         freeze_date: dateEl.value || this._today(),
+        width_mm: Number(this._config.label_width_mm) || 40,
+        height_mm: Number(this._config.label_height_mm) || 30,
       });
       nameEl.value = "";
       qtyEl.value = "1";
@@ -364,6 +377,8 @@ class PhomemoFreezerCardEditor extends HTMLElement {
     this._config = {
       title: "",
       language: "auto",
+      label_width_mm: 40,
+      label_height_mm: 30,
       count_entity: "sensor.phomemo_m220_tiefkuhler_bestand",
       last_label_entity: "sensor.phomemo_m220_tiefkuhler_letztes_etikett",
       ...config,
@@ -445,6 +460,11 @@ class PhomemoFreezerCardEditor extends HTMLElement {
           gap: 14px;
           padding: 4px 0;
         }
+        .row-2 {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 10px;
+        }
         .field {
           display: flex;
           flex-direction: column;
@@ -492,6 +512,17 @@ class PhomemoFreezerCardEditor extends HTMLElement {
           </select>
         </div>
 
+        <div class="row-2">
+          <div class="field">
+            <label for="ed-width">${t.editorWidth}</label>
+            <input id="ed-width" type="number" min="20" max="100" value="${this._escape(this._config.label_width_mm)}" />
+          </div>
+          <div class="field">
+            <label for="ed-height">${t.editorHeight}</label>
+            <input id="ed-height" type="number" min="15" max="100" value="${this._escape(this._config.label_height_mm)}" />
+          </div>
+        </div>
+
         <div class="field">
           <label for="ed-count">${t.editorCountEntity}</label>
           <select id="ed-count">${countOptions}</select>
@@ -513,6 +544,14 @@ class PhomemoFreezerCardEditor extends HTMLElement {
       this._emitChange("language", e.target.value);
       this._render();
     });
+    this.shadowRoot.getElementById("ed-width").addEventListener("change", (e) => {
+      const val = Math.min(100, Math.max(20, parseInt(e.target.value || "40", 10)));
+      this._emitChange("label_width_mm", val);
+    });
+    this.shadowRoot.getElementById("ed-height").addEventListener("change", (e) => {
+      const val = Math.min(100, Math.max(15, parseInt(e.target.value || "30", 10)));
+      this._emitChange("label_height_mm", val);
+    });
     this.shadowRoot.getElementById("ed-count").addEventListener("change", (e) => {
       this._emitChange("count_entity", e.target.value);
     });
@@ -529,5 +568,5 @@ window.customCards = window.customCards || [];
 window.customCards.push({
   type: "phomemo-freezer-card",
   name: "Phomemo Freezer Card",
-  description: "Modern bilingual (DE/EN) card with visual editor for Phomemo M220 freezer labels and inventory.",
+  description: "Modern bilingual (DE/EN) card with visual editor and configurable label size for Phomemo M220.",
 });
