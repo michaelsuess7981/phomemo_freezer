@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 from datetime import date
 import logging
 from pathlib import Path
@@ -36,6 +37,7 @@ from .const import (
     STORAGE_KEY,
     STORAGE_VERSION,
 )
+from .renderer import build_label
 
 _LOGGER = logging.getLogger(__name__)
 PLATFORMS: list[str] = ["sensor"]
@@ -53,7 +55,6 @@ def _parse_code(raw_code: str) -> tuple[str | None, str]:
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    # Auto-register Lovelace custom card
     card_path = Path(__file__).parent / "frontend" / "phomemo-freezer-card.js"
     if card_path.exists():
         await hass.http.async_register_static_paths(
@@ -67,6 +68,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         )
         add_extra_js_url(hass, f"/{DOMAIN}/phomemo-freezer-card.js")
 
+    output_dir = Path(hass.config.path("www", DOMAIN))
     store = Store[dict[str, Any]](hass, STORAGE_VERSION, STORAGE_KEY)
     data = await store.async_load() or {"items": {}}
 
@@ -84,7 +86,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         cfg = _cfg(entry)
         relay_url = (cfg.get(CONF_RELAY_URL) or "").strip()
         if not relay_url:
-            _LOGGER.info("Kein M220-Relay konfiguriert – Payload: %s", payload)
+            _LOGGER.info(
+                "Kein M220-Relay konfiguriert – Etikett gespeichert unter: %s",
+                payload.get("preview_url"),
+            )
             return
 
         timeout = aiohttp.ClientTimeout(total=15)
@@ -117,7 +122,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         item["status"] = target_status
         await _save()
         action = "in" if target_status == "stored" else "out"
-        hass.bus.async_fire(f"{DOMAIN}_inventory_changed", {"action": action, "item": item})
+        hass.bus.async_fire(
+            f"{DOMAIN}_inventory_changed", {"action": action, "item": item}
+        )
 
     async def handle_create_and_print(call: ServiceCall) -> None:
         cfg = _cfg(entry)
@@ -134,44 +141,63 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         qr_mode = cfg.get(CONF_DEFAULT_QR_MODE, DEFAULT_QR_MODE)
 
         created_ids: list[str] = []
+        last_preview_url: str | None = None
+
         for _ in range(quantity):
             item_id = uuid.uuid4().hex[:8]
             created_ids.append(item_id)
+            qr_in = f"FZ:IN:{item_id}"
+            qr_out = f"FZ:OUT:{item_id}"
+            qr_active = qr_in if qr_mode == "in" else qr_out
+            preview_url = f"/local/{DOMAIN}/{item_id}.png"
+            last_preview_url = preview_url
+
+            label_data = {
+                "printer_model": printer_model,
+                "bluetooth_mac": bluetooth_mac,
+                "format": f"{width_mm}x{height_mm}",
+                "width_mm": width_mm,
+                "height_mm": height_mm,
+                "dpi": dpi,
+                "item_id": item_id,
+                "name": item_name,
+                "freeze_date": freeze_date,
+                "compartment": compartment,
+                "qr_mode": qr_mode,
+                "qr_active": qr_active,
+                "qr_in": qr_in,
+                "qr_out": qr_out,
+                "preview_url": preview_url,
+            }
+
+            png_path = await hass.async_add_executor_job(
+                build_label, label_data, output_dir
+            )
+            image_b64 = await hass.async_add_executor_job(
+                lambda p=png_path: base64.b64encode(p.read_bytes()).decode("ascii")
+            )
+            label_data["image_base64"] = image_b64
+
             data["items"][item_id] = {
                 "id": item_id,
                 "name": item_name,
                 "freeze_date": freeze_date,
                 "compartment": compartment,
                 "status": "stored",
+                "preview_url": preview_url,
             }
 
-            qr_in = f"FZ:IN:{item_id}"
-            qr_out = f"FZ:OUT:{item_id}"
-            qr_active = qr_in if qr_mode == "in" else qr_out
-
-            await _send_to_relay(
-                {
-                    "printer_model": printer_model,
-                    "bluetooth_mac": bluetooth_mac,
-                    "format": f"{width_mm}x{height_mm}",
-                    "width_mm": width_mm,
-                    "height_mm": height_mm,
-                    "dpi": dpi,
-                    "item_id": item_id,
-                    "name": item_name,
-                    "freeze_date": freeze_date,
-                    "compartment": compartment,
-                    "qr_mode": qr_mode,
-                    "qr_active": qr_active,
-                    "qr_in": qr_in,
-                    "qr_out": qr_out,
-                }
-            )
+            await _send_to_relay(label_data)
 
         await _save()
         hass.bus.async_fire(
             f"{DOMAIN}_label_printed",
-            {"ids": created_ids, "name": item_name, "count": len(created_ids)},
+            {
+                "ids": created_ids,
+                "name": item_name,
+                "count": len(created_ids),
+                "preview_url": last_preview_url,
+            },
         )
 
     async def handle_check_in(call: ServiceCall) -> None:
@@ -190,7 +216,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         schema=vol.Schema(
             {
                 vol.Required("item_name"): str,
-                vol.Optional("quantity", default=1): vol.All(int, vol.Range(min=1, max=50)),
+                vol.Optional("quantity", default=1): vol.All(
+                    int, vol.Range(min=1, max=50)
+                ),
                 vol.Optional("freeze_date"): str,
                 vol.Optional("compartment", default=""): str,
             }
