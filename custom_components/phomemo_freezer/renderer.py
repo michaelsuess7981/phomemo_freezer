@@ -283,7 +283,7 @@ def _draw_meta_card(
 
     # Header label (left-aligned, white on black)
     font_lbl, ok_lbl = _load_font(bold=True, size=header_font_size)
-    lbl_pad_x = max(5, round(box_w * 0.07))
+    lbl_pad_x = max(5, round(box_w * 0.06))
     lbl_txt = _normalize_text(label)
     lbl_txt = lbl_txt if ok_lbl else _replace_umlauts_fallback(lbl_txt)
     lbl_bbox = font_lbl.getbbox(lbl_txt)
@@ -294,13 +294,13 @@ def _draw_meta_card(
     # Value in lower white box (centered, dynamically fitted)
     body_top = y1 + effective_header_h
     body_h = max(10, y2 - body_top)
-    inner_w = max(12, box_w - max(8, round(box_w * 0.12)))
+    inner_w = max(12, box_w - max(8, round(box_w * 0.10)))
 
     font_val, ok_val, fitted_val = _fit_single_line_font(
         draw=draw,
         text=value,
         bold=False,
-        start_size=min(value_start_size, max(9, round(body_h * 0.62))),
+        start_size=min(value_start_size, max(9, round(body_h * 0.65))),
         min_size=min(value_min_size, max(8, round(body_h * 0.42))),
         max_width=inner_w,
     )
@@ -314,7 +314,7 @@ def _draw_meta_card(
 
 
 def build_label(label_data: dict[str, Any], output_dir: Path) -> Path:
-    """Render a crisp, high-contrast 1-bit freezer label PNG with card-style meta boxes."""
+    """Render a crisp, high-contrast 1-bit freezer label PNG with stacked meta boxes."""
     output_dir.mkdir(parents=True, exist_ok=True)
 
     width_mm = max(20, int(label_data.get("width_mm", 40)))
@@ -386,8 +386,8 @@ def build_label(label_data: dict[str, Any], output_dir: Path) -> Path:
         )
 
     # Content area coordinates
-    content_top = pad + header_h + sc(9, 5)
-    content_bottom = height_px - pad - sc(8, 4)
+    content_top = pad + header_h + sc(8, 4)
+    content_bottom = height_px - pad - sc(7, 4)
     avail_h = max(24, content_bottom - content_top)
 
     qr_box_size = min(avail_h, round(width_px * 0.40))
@@ -408,32 +408,35 @@ def build_label(label_data: dict[str, Any], output_dir: Path) -> Path:
             width=1,
         )
 
-    # Meta cards (Datum & Fach) side-by-side or stacked depending on available width
+    # Meta cards (Datum & Fach) stacked vertically (untereinander)
     meta_entries: list[tuple[str, str]] = []
     if freeze_date_raw:
         meta_entries.append(("Datum:", freeze_date_raw))
     if compartment_raw:
         meta_entries.append(("Fach:", compartment_raw))
 
-    card_gap = sc(6, 3)
+    card_gap = sc(5, 3)
     card_border = max(2, sc(2, 2))
-    card_radius = sc(7, 3)
+    card_radius = sc(6, 3)
 
     if len(meta_entries) == 2:
-        card_h = sc(56, 34)
-        max_title_h = max(sc(28, 18), avail_h - card_h - sc(8, 4))
+        single_card_h = sc(40, 26)
+        cards_total_h = single_card_h * 2 + card_gap
+        max_title_h = max(sc(22, 14), avail_h - cards_total_h - sc(6, 3))
     elif len(meta_entries) == 1:
-        card_h = sc(54, 32)
-        max_title_h = max(sc(34, 20), avail_h - card_h - sc(8, 4))
+        single_card_h = sc(44, 28)
+        cards_total_h = single_card_h
+        max_title_h = max(sc(32, 18), avail_h - cards_total_h - sc(6, 3))
     else:
-        card_h = 0
+        single_card_h = 0
+        cards_total_h = 0
         max_title_h = avail_h
 
     font_title, ok_title, title_lines, line_step = _fit_title_layout(
         draw=draw,
         text=name_raw or "Artikel",
-        start_size=sc(26, 14),
-        min_size=sc(12, 9),
+        start_size=sc(24, 13),
+        min_size=sc(11, 9),
         max_width=max_text_w,
         max_height=max_title_h,
         max_lines=2 if meta_entries else 3,
@@ -446,55 +449,34 @@ def build_label(label_data: dict[str, Any], output_dir: Path) -> Path:
         y_cursor += line_step
 
     if meta_entries:
-        cards_top = max(y_cursor + sc(5, 3), content_bottom - card_h)
         cards_bottom = content_bottom
-        if cards_bottom - cards_top < sc(36, 24):
-            cards_top = max(content_top + sc(18, 12), cards_bottom - sc(42, 26))
+        cards_top = max(y_cursor + sc(5, 3), cards_bottom - cards_total_h)
+        total_box_h = max(44, cards_bottom - cards_top)
 
         if len(meta_entries) == 2:
-            card_w = (max_text_w - card_gap) // 2
-            # If cards are too narrow for both values, stack them vertically instead
-            if card_w < sc(68, 42):
-                half_h = max(22, (cards_bottom - cards_top - sc(4, 2)) // 2)
-                for idx, (lbl, val) in enumerate(meta_entries):
-                    cy1 = cards_top + idx * (half_h + sc(4, 2))
-                    cy2 = cards_bottom if idx == 1 else (cy1 + half_h)
-                    _draw_meta_card(
-                        draw=draw,
-                        x1=text_x,
-                        y1=cy1,
-                        x2=text_x + max_text_w,
-                        y2=cy2,
-                        label=lbl,
-                        value=val,
-                        radius=card_radius,
-                        border_w=card_border,
-                        header_h=max(14, half_h // 2),
-                        header_font_size=sc(11, 8),
-                        value_start_size=sc(15, 10),
-                        value_min_size=sc(9, 8),
-                    )
-            else:
-                for idx, (lbl, val) in enumerate(meta_entries):
-                    cx1 = text_x + idx * (card_w + card_gap)
-                    cx2 = (text_x + max_text_w) if idx == 1 else (cx1 + card_w)
-                    _draw_meta_card(
-                        draw=draw,
-                        x1=cx1,
-                        y1=cards_top,
-                        x2=cx2,
-                        y2=cards_bottom,
-                        label=lbl,
-                        value=val,
-                        radius=card_radius,
-                        border_w=card_border,
-                        header_h=sc(20, 13),
-                        header_font_size=sc(11, 8),
-                        value_start_size=sc(16, 10),
-                        value_min_size=sc(9, 8),
-                    )
+            row_h = max(20, (total_box_h - card_gap) // 2)
+            for idx, (lbl, val) in enumerate(meta_entries):
+                cy1 = cards_top + idx * (row_h + card_gap)
+                cy2 = cards_bottom if idx == 1 else (cy1 + row_h)
+                hdr_h = max(12, min(sc(16, 11), round((cy2 - cy1) * 0.44)))
+                _draw_meta_card(
+                    draw=draw,
+                    x1=text_x,
+                    y1=cy1,
+                    x2=text_x + max_text_w,
+                    y2=cy2,
+                    label=lbl,
+                    value=val,
+                    radius=card_radius,
+                    border_w=card_border,
+                    header_h=hdr_h,
+                    header_font_size=sc(10, 8),
+                    value_start_size=sc(15, 10),
+                    value_min_size=sc(9, 8),
+                )
         else:
             lbl, val = meta_entries[0]
+            hdr_h = max(14, min(sc(18, 12), round(total_box_h * 0.42)))
             _draw_meta_card(
                 draw=draw,
                 x1=text_x,
@@ -505,9 +487,9 @@ def build_label(label_data: dict[str, Any], output_dir: Path) -> Path:
                 value=val,
                 radius=card_radius,
                 border_w=card_border,
-                header_h=sc(20, 13),
-                header_font_size=sc(11, 8),
-                value_start_size=sc(17, 11),
+                header_h=hdr_h,
+                header_font_size=sc(10, 8),
+                value_start_size=sc(16, 10),
                 value_min_size=sc(9, 8),
             )
 
