@@ -28,6 +28,15 @@ const TRANSLATIONS = {
     errRequired: "Bitte Warenbezeichnung eingeben.",
     errCodeRequired: "Bitte einen Code eingeben.",
     errPrefix: "Fehler:",
+    editorTitle: "Titel (optional)",
+    editorTitlePlaceholder: "Tiefkühler & Phomemo M220",
+    editorLang: "Sprache",
+    editorLangAuto: "Automatisch (HA-Sprache)",
+    editorLangDe: "Deutsch",
+    editorLangEn: "Englisch",
+    editorCountEntity: "Bestandssensor (count_entity)",
+    editorLastEntity: "Letztes-Etikett-Sensor (last_label_entity)",
+    editorHint: "Änderungen werden live in der Kartenvorschau übernommen.",
   },
   en: {
     defaultTitle: "Freezer & Phomemo M220",
@@ -58,6 +67,15 @@ const TRANSLATIONS = {
     errRequired: "Please enter an item name.",
     errCodeRequired: "Please enter a code.",
     errPrefix: "Error:",
+    editorTitle: "Title (optional)",
+    editorTitlePlaceholder: "Freezer & Phomemo M220",
+    editorLang: "Language",
+    editorLangAuto: "Automatic (HA language)",
+    editorLangDe: "German",
+    editorLangEn: "English",
+    editorCountEntity: "Inventory sensor (count_entity)",
+    editorLastEntity: "Last label sensor (last_label_entity)",
+    editorHint: "Changes apply live in the card preview.",
   },
 };
 
@@ -70,6 +88,10 @@ class PhomemoFreezerCard extends HTMLElement {
     this._search = "";
     this._statusTimer = null;
     this._lastRenderKey = "";
+  }
+
+  static getConfigElement() {
+    return document.createElement("phomemo-freezer-card-editor");
   }
 
   static getStubConfig() {
@@ -183,7 +205,7 @@ class PhomemoFreezerCard extends HTMLElement {
         <div class="header">
           <div class="title-wrap">
             <div class="icon-badge"><ha-icon icon="mdi:fridge-outline"></ha-icon></div>
-            <h2>${title}</h2>
+            <h2>${this._escape(title)}</h2>
           </div>
           <span class="format-pill">40×30 mm</span>
         </div>
@@ -330,10 +352,182 @@ class PhomemoFreezerCard extends HTMLElement {
   }
 }
 
+class PhomemoFreezerCardEditor extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._config = {};
+    this._hass = null;
+  }
+
+  setConfig(config) {
+    this._config = {
+      title: "",
+      language: "auto",
+      count_entity: "sensor.phomemo_m220_tiefkuhler_bestand",
+      last_label_entity: "sensor.phomemo_m220_tiefkuhler_letztes_etikett",
+      ...config,
+    };
+    this._render();
+  }
+
+  set hass(hass) {
+    const firstHass = !this._hass;
+    this._hass = hass;
+    if (firstHass || !this.shadowRoot.innerHTML) {
+      this._render();
+    }
+  }
+
+  _lang() {
+    const pref = this._config.language || "auto";
+    if (pref === "de" || pref === "en") return pref;
+    return ((this._hass?.language || navigator.language || "de").toLowerCase().startsWith("de")) ? "de" : "en";
+  }
+
+  _escape(str) {
+    return String(str ?? "")
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;");
+  }
+
+  _sensorOptions(selectedValue) {
+    const states = this._hass?.states || {};
+    const sensors = Object.keys(states)
+      .filter((entityId) => entityId.startsWith("sensor."))
+      .sort();
+
+    if (selectedValue && !sensors.includes(selectedValue)) {
+      sensors.unshift(selectedValue);
+    }
+
+    return sensors
+      .map((entityId) => {
+        const friendly = states[entityId]?.attributes?.friendly_name;
+        const label = friendly ? `${friendly} (${entityId})` : entityId;
+        const sel = entityId === selectedValue ? "selected" : "";
+        return `<option value="${this._escape(entityId)}" ${sel}>${this._escape(label)}</option>`;
+      })
+      .join("");
+  }
+
+  _emitChange(key, value) {
+    this._config = {
+      ...this._config,
+      [key]: value,
+    };
+    this.dispatchEvent(
+      new CustomEvent("config-changed", {
+        detail: { config: { ...this._config } },
+        bubbles: true,
+        composed: true,
+      })
+    );
+  }
+
+  _render() {
+    const t = TRANSLATIONS[this._lang()];
+    const countOptions = this._sensorOptions(this._config.count_entity);
+    const lastOptions = this._sensorOptions(this._config.last_label_entity);
+
+    this.shadowRoot.innerHTML = `
+      <style>
+        :host {
+          display: block;
+          font-family: var(--primary-font-family, Roboto, sans-serif);
+          color: var(--primary-text-color, #1a1a1a);
+        }
+        .editor {
+          display: flex;
+          flex-direction: column;
+          gap: 14px;
+          padding: 4px 0;
+        }
+        .field {
+          display: flex;
+          flex-direction: column;
+          gap: 6px;
+        }
+        label {
+          font-size: 0.82rem;
+          font-weight: 600;
+          color: var(--secondary-text-color, #555);
+        }
+        input, select {
+          width: 100%;
+          box-sizing: border-box;
+          padding: 10px 12px;
+          border-radius: 10px;
+          border: 1px solid var(--divider-color, rgba(127,127,127,0.35));
+          background: var(--secondary-background-color, rgba(127,127,127,0.08));
+          color: var(--primary-text-color, #1a1a1a);
+          font-size: 0.92rem;
+          outline: none;
+        }
+        .hint {
+          font-size: 0.78rem;
+          color: var(--secondary-text-color, #777);
+          margin: 2px 0 0 0;
+        }
+      </style>
+      <div class="editor">
+        <div class="field">
+          <label for="ed-title">${t.editorTitle}</label>
+          <input
+            id="ed-title"
+            type="text"
+            value="${this._escape(this._config.title || "")}"
+            placeholder="${this._escape(t.editorTitlePlaceholder)}"
+          />
+        </div>
+
+        <div class="field">
+          <label for="ed-lang">${t.editorLang}</label>
+          <select id="ed-lang">
+            <option value="auto" ${this._config.language === "auto" ? "selected" : ""}>${t.editorLangAuto}</option>
+            <option value="de" ${this._config.language === "de" ? "selected" : ""}>${t.editorLangDe}</option>
+            <option value="en" ${this._config.language === "en" ? "selected" : ""}>${t.editorLangEn}</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="ed-count">${t.editorCountEntity}</label>
+          <select id="ed-count">${countOptions}</select>
+        </div>
+
+        <div class="field">
+          <label for="ed-last">${t.editorLastEntity}</label>
+          <select id="ed-last">${lastOptions}</select>
+        </div>
+
+        <p class="hint">${t.editorHint}</p>
+      </div>
+    `;
+
+    this.shadowRoot.getElementById("ed-title").addEventListener("input", (e) => {
+      this._emitChange("title", e.target.value);
+    });
+    this.shadowRoot.getElementById("ed-lang").addEventListener("change", (e) => {
+      this._emitChange("language", e.target.value);
+      this._render();
+    });
+    this.shadowRoot.getElementById("ed-count").addEventListener("change", (e) => {
+      this._emitChange("count_entity", e.target.value);
+    });
+    this.shadowRoot.getElementById("ed-last").addEventListener("change", (e) => {
+      this._emitChange("last_label_entity", e.target.value);
+    });
+  }
+}
+
 customElements.define("phomemo-freezer-card", PhomemoFreezerCard);
+customElements.define("phomemo-freezer-card-editor", PhomemoFreezerCardEditor);
+
 window.customCards = window.customCards || [];
 window.customCards.push({
   type: "phomemo-freezer-card",
   name: "Phomemo Freezer Card",
-  description: "Modern bilingual (DE/EN) card for Phomemo M220 freezer labels and inventory.",
+  description: "Modern bilingual (DE/EN) card with visual editor for Phomemo M220 freezer labels and inventory.",
 });
