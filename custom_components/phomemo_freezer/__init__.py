@@ -133,9 +133,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         freeze_date: str = call.data.get("freeze_date") or date.today().isoformat()
         compartment: str = call.data.get("compartment", "")
 
-        width_mm = int(cfg.get(CONF_LABEL_WIDTH_MM, DEFAULT_WIDTH_MM))
-        height_mm = int(cfg.get(CONF_LABEL_HEIGHT_MM, DEFAULT_HEIGHT_MM))
-        dpi = int(cfg.get(CONF_DPI, DEFAULT_DPI))
+        width_mm = int(
+            call.data.get("width_mm") or cfg.get(CONF_LABEL_WIDTH_MM, DEFAULT_WIDTH_MM)
+        )
+        height_mm = int(
+            call.data.get("height_mm")
+            or cfg.get(CONF_LABEL_HEIGHT_MM, DEFAULT_HEIGHT_MM)
+        )
+        dpi = int(call.data.get("dpi") or cfg.get(CONF_DPI, DEFAULT_DPI))
         printer_model = cfg.get(CONF_PRINTER_MODEL, DEFAULT_PRINTER_MODEL)
         bluetooth_mac = cfg.get(CONF_BLUETOOTH_MAC, "")
         qr_mode = cfg.get(CONF_DEFAULT_QR_MODE, DEFAULT_QR_MODE)
@@ -185,6 +190,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 "compartment": compartment,
                 "status": "stored",
                 "preview_url": preview_url,
+                "width_mm": width_mm,
+                "height_mm": height_mm,
             }
 
             await _send_to_relay(label_data)
@@ -197,6 +204,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 "name": item_name,
                 "count": len(created_ids),
                 "preview_url": last_preview_url,
+                "width_mm": width_mm,
+                "height_mm": height_mm,
             },
         )
 
@@ -221,6 +230,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 ),
                 vol.Optional("freeze_date"): str,
                 vol.Optional("compartment", default=""): str,
+                vol.Optional("width_mm"): vol.All(int, vol.Range(min=20, max=100)),
+                vol.Optional("height_mm"): vol.All(int, vol.Range(min=15, max=100)),
+                vol.Optional("dpi"): vol.All(int, vol.Range(min=100, max=600)),
             }
         ),
     )
